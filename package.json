@@ -1,0 +1,68 @@
+{
+  "name": "@hermitkit/hermitkit-channel-sdk",
+  "version": "0.1.16",
+  "description": "Framework-neutral HermitKit mini-program channel SDK with QR login, messaging, media and streaming support",
+  "license": "MIT",
+  "type": "module",
+  "keywords": [
+    "hermitkit",
+    "mini-program",
+    "channel",
+    "agent",
+    "streaming",
+    "sdk"
+  ],
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/",
+    "examples/",
+    "docs/",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "clean": "node ./scripts/clean.mjs",
+    "test": "vitest run --coverage",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run clean && tsc",
+    "postbuild": "node ./scripts/normalize-mode.mjs dist examples README.md LICENSE package.json",
+    "example": "npm run build && node --experimental-strip-types examples/echo-agent.ts",
+    "check": "npm run typecheck && npm test && npm run build",
+    "prepack": "npm run build",
+    "prepublishOnly": "npm run check"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "ilink_appid": "weclaw_bot",
+  "dependencies": {
+    "qrcode-terminal": "0.12.0",
+    "undici": "^7.30.2",
+    "ws": "^8.23.1"
+  },
+  "optionalDependencies": {
+    "silk-wasm": "^3.7.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.2.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "typescript": "^5.8.0",
+    "vitest": "^5.1.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HermitKit/hermitkit-channel-sdk.git"
+  }
+}
