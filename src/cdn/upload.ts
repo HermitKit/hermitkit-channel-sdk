@@ -8,6 +8,7 @@ import { aesEcbPaddedSize } from "./aes-ecb.js";
 import { uploadBufferToCdn } from "./cdn-upload.js";
 import { logger } from "../util/logger.js";
 import { redactUrl } from "../util/redact.js";
+import { groupKeyHeaders } from "../util/route-headers.js";
 import { getExtensionFromContentTypeOrUrl } from "../media/mime.js";
 import { tempFileName } from "../util/random.js";
 import { UploadMediaType } from "../api/types.js";
@@ -30,7 +31,7 @@ export type UploadedFileInfo = {
  */
 export async function downloadRemoteImageToTemp(url: string, destDir: string): Promise<string> {
   logger.debug(`downloadRemoteImageToTemp: fetching url=${redactUrl(url)}`);
-  const res = await fetch(url);
+  const res = await fetch(url, { headers: groupKeyHeaders() });
   if (!res.ok) {
     const msg = `remote media download failed: HTTP ${res.status} url=${redactUrl(url)}`;
     logger.error(`downloadRemoteImageToTemp: ${msg}`);

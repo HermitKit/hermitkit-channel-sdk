@@ -211,6 +211,8 @@ SDK 不等待心跳，也不因收到 `cmd_session` 取消完成上报。小程�
 
 ## 12. 重新绑定、日志与退出
 
+联调时在宿主进程启动前设置环境变量 `GROUP_KEY`。例如，使用 `GROUP_KEY=41066 pnpm dsh --profile web` 启动 DSH Web。SDK 统一设置 `SKRouteTag` 和 `Server_Group_Key`，插件无需修改请求头。返回原环境时取消该变量并重启宿主。
+
 每次确认新的绑定后生成并持久化一个新的 binding generation；同一绑定正常重启沿用它。以账号、授权用户和 generation 构造插件 scope，隔离消息关联、上传去重、同步水位、当前回合、回复路由和缓存。
 
 重绑先拒绝旧任务、停止同步并等待在途请求，再停止旧 SDK 实例，切换 scope，启动新实例。所有延迟完成的旧回合和水位写入都需检查 generation。取消扫码不应清理当前可用绑定；也不要删除整个 SDK 状态目录来代替清理插件缓存。

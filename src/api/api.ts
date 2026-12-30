@@ -11,6 +11,7 @@ import { stringifyWithBigInt } from "../util/json.js";
 import { loadConfigBotAgent, loadConfigRouteTag } from "../auth/accounts.js";
 import { logger } from "../util/logger.js";
 import { redactUrl } from "../util/redact.js";
+import { groupKeyHeaders } from "../util/route-headers.js";
 
 import type {
   BaseInfo,
@@ -261,7 +262,7 @@ function randomProtocolUin(): string {
   return Buffer.from(String(uint32), "utf-8").toString("base64");
 }
 
-/** Build headers shared by both GET and POST requests. */
+/** Shared by HTTP requests and the inner HTTP envelopes on stream sockets. */
 function buildCommonHeaders(): Record<string, string> {
   const headers: Record<string, string> = {
     "iLink-App-Id": ILINK_APP_ID,
@@ -271,7 +272,7 @@ function buildCommonHeaders(): Record<string, string> {
   if (routeTag) {
     headers.SKRouteTag = routeTag;
   }
-  return headers;
+  return { ...headers, ...groupKeyHeaders() };
 }
 
 function buildHeaders(opts: { token?: string }): Record<string, string> {
@@ -919,7 +920,7 @@ type WsWebSocketInstance = import("node:events").EventEmitter & {
   readyState: number;
 };
 
-type WsWebSocketCtor = new (url: string) => WsWebSocketInstance;
+type WsWebSocketCtor = new (url: string, options?: { headers: Record<string, string> }) => WsWebSocketInstance;
 
 type PendingRequest = {
   seq: number;
@@ -973,7 +974,7 @@ class WsConnection {
       const Ctor = await this.loadWsCtor();
       return new Promise<WsWebSocketInstance>((resolve, reject) => {
         logger.debug(`WsConnection: connecting to ${redactUrl(this.wsUrl)}`);
-        const ws = new Ctor(this.wsUrl);
+        const ws = new Ctor(this.wsUrl, { headers: groupKeyHeaders() });
 
         ws.on("open", () => {
           logger.debug(`WsConnection: connected to ${redactUrl(this.wsUrl)}`);

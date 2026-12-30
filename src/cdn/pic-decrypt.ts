@@ -2,6 +2,7 @@ import { decryptAesEcb } from "./aes-ecb.js";
 import { buildCdnDownloadUrl, ENABLE_CDN_URL_FALLBACK } from "./cdn-url.js";
 import { logger } from "../util/logger.js";
 import { redactUrl } from "../util/redact.js";
+import { groupKeyHeaders } from "../util/route-headers.js";
 
 /**
  * Download raw bytes from the CDN (no decryption).
@@ -9,7 +10,7 @@ import { redactUrl } from "../util/redact.js";
 async function fetchCdnBytes(url: string, label: string): Promise<Buffer> {
   let res: Response;
   try {
-    res = await fetch(url);
+    res = await fetch(url, { headers: groupKeyHeaders() });
   } catch (err) {
     const cause =
       (err as NodeJS.ErrnoException).cause ?? (err as NodeJS.ErrnoException).code ?? "(no cause)";
