@@ -63,6 +63,7 @@ describe("explicit turn completion and offline notifications", () => {
   };
 
   beforeEach(() => {
+    vi.stubEnv("GROUP_KEY", undefined);
     vi.useFakeTimers();
     vi.setSystemTime(0);
     vi.resetAllMocks();
@@ -82,6 +83,7 @@ describe("explicit turn completion and offline notifications", () => {
     vi.clearAllTimers();
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
     configureStateDir(undefined);
     fs.rmSync(stateDir, { recursive: true, force: true });

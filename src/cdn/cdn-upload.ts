@@ -2,6 +2,7 @@ import { encryptAesEcb } from "./aes-ecb.js";
 import { buildCdnUploadUrl } from "./cdn-url.js";
 import { logger } from "../util/logger.js";
 import { redactUrl } from "../util/redact.js";
+import { groupKeyHeaders } from "../util/route-headers.js";
 
 /** Maximum retry attempts for CDN upload. */
 const UPLOAD_MAX_RETRIES = 3;
@@ -41,7 +42,7 @@ export async function uploadBufferToCdn(params: {
     try {
       const res = await fetch(cdnUrl, {
         method: "POST",
-        headers: { "Content-Type": "application/octet-stream" },
+        headers: { "Content-Type": "application/octet-stream", ...groupKeyHeaders() },
         body: new Uint8Array(ciphertext),
       });
       if (res.status >= 400 && res.status < 500) {

@@ -102,7 +102,7 @@ const client = createHermitKitClient(options);
 | `appBaseUrl` | `string` | `https://hermitkit.weixin.qq.com` | HermitKit AppSvr 网关，供历史导入、完成通知、主动解绑、心跳上报和查询使用；其余协议接口走 `baseUrl`。 |
 | `cdnBaseUrl` | `string` | `https://novac2c.cdn.weixin.qq.com/c2c` | 媒体上传和下载的 CDN 基础地址。 |
 | `botAgent` | `string` | `HermitKit` | 写入请求 `base_info.bot_agent` 的 Agent 标识，推荐格式为 `Name/Version`。 |
-| `routeTag` | `string \| number` | 无 | 可选路由标签，会作为 `SKRouteTag` 请求头发送。 |
+| `routeTag` | `string \| number` | 无 | 可选路由标签，写入 `SKRouteTag`。非空的 `GROUP_KEY` 环境变量优先。 |
 | `accountId` | `string` | 第一个已登录账号或 `default` | 指定要使用的本地账号。原始 iLink ID 会被转成安全的文件名。 |
 | `userId` | `string` | 扫码账户保存的 `userId` | 绑定用户的 ilink user_id，用于查询用户心跳及主动解绑。插件有自己的绑定记录时推荐显式提供；仅传 bot token、且无扫码缓存时必须提供。 |
 | `stateDir` | `string` | `$HERMITKIT_STATE_DIR` 或 `~/.hermitkit` | SDK 状态根目录。该配置在进程内全局生效，同一进程的客户端应共用一个值。 |
@@ -113,6 +113,12 @@ const client = createHermitKitClient(options);
 | `sessionProvider` | `SessionProvider` | 无 | 提供本地会话列表、创建会话、权限设置和（可选）历史读取能力；配置后 SDK 自动处理 `cmd_session` 控制消息。 |
 
 `stateDir`、`botAgent` 和 `routeTag` 的底层默认配置是进程级的。如果同一进程管理多个账号，应使用相同状态目录和协议标识配置。
+
+### 测试环境路由
+
+启动 Agent 时设置 `GROUP_KEY=41066` 即可使用测试环境 `g41066`。值填数字，不加 `g` 前缀。切换环境后重启 Agent，让新的 WebSocket 握手也使用该路由。
+
+SDK 会在 HTTP 请求、WebSocket 握手和流式请求、CDN 上传下载及远程媒体下载中同时发送 `SKRouteTag: 41066` 和 `Server_Group_Key: 41066`。SDK 会去掉值两端的空白。变量未设置或仅含空白时，继续使用原来的 `routeTag` 配置，不添加 `Server_Group_Key`。
 
 ## 登录
 
