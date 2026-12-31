@@ -326,6 +326,21 @@ describe("multi-session control", () => {
       text: JSON.stringify({ action: SessionControlAction.SYNC_MSGS, ...(sessionid ? { sessionid } : {}) }),
     });
 
+    it("returns both asynchronous sync replies to the requesting member and group", async () => {
+      const store = new SessionBindingStore("bot-1");
+      store.bind("local-1", "mini-1");
+      const send = vi.fn(async () => {});
+      const handler = new SessionControlHandler(store, provider(history(1)), send, async () => 0);
+      await handler.handle({ ...syncRequest("mini-1"), from: "member", groupId: "00042", contextToken: "once" });
+      await handler.waitForSyncs();
+      expect(send).toHaveBeenCalledTimes(2);
+      for (const n of [1, 2]) {
+        expect(send).toHaveBeenNthCalledWith(n, expect.objectContaining({
+          to: "member", groupId: "00042", contextToken: "once",
+        }));
+      }
+    });
+
     it("replies start then finish/success and uploads sorted batches", async () => {
       const store = new SessionBindingStore("bot-1");
       store.bind("local-1", "mini-1");

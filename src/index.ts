@@ -193,11 +193,6 @@ export {
 export { sendHermitKitMediaFile } from "./messaging/send-media.js";
 export { StreamingMarkdownFilter } from "./messaging/markdown-filter.js";
 export {
-  setContextToken,
-  getContextToken,
-  restoreContextTokens,
-  clearContextTokensForAccount,
-  findAccountIdsByContextToken,
   extractTextBody,
   isMediaItem,
 } from "./messaging/inbound.js";

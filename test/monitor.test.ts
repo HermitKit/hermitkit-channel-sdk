@@ -86,7 +86,7 @@ describe("monitorHermitKitProvider", () => {
     expect(apiMocks.getUpdates).toHaveBeenCalledOnce();
   });
 
-  it("filters disallowed senders before config lookup and delivery", async () => {
+  it("delivers all gateway senders even if an old caller supplies allowFrom", async () => {
     const controller = new AbortController();
     apiMocks.getUpdates.mockResolvedValue({
       ret: 0,
@@ -96,21 +96,22 @@ describe("monitorHermitKitProvider", () => {
         { from_user_id: "allowed", context_token: "ctx-allowed" },
       ],
     });
-    const onMessage = vi.fn(async () => controller.abort());
+    const onMessage = vi.fn(async (msg: { from_user_id?: string }) => {
+      if (msg.from_user_id === "allowed") controller.abort();
+    });
 
     await monitorHermitKitProvider({
       baseUrl: "https://example.invalid",
       cdnBaseUrl: "https://cdn.example.invalid",
       token: "token",
       accountId: "bot",
-      allowFrom: ["allowed"],
+      ...{ allowFrom: ["allowed"] }, // pre-upgrade JavaScript caller
       abortSignal: controller.signal,
       onMessage,
     });
 
-    expect(onMessage).toHaveBeenCalledOnce();
-    expect(onMessage.mock.calls[0][0]).toEqual(expect.objectContaining({ from_user_id: "allowed" }));
-    expect(apiMocks.getConfig).toHaveBeenCalledOnce();
+    expect(onMessage.mock.calls.map(([msg]) => msg.from_user_id)).toEqual(["blocked", "allowed"]);
+    expect(apiMocks.getConfig).toHaveBeenCalledTimes(2);
     expect(apiMocks.getConfig).toHaveBeenCalledWith(expect.objectContaining({ ilinkUserId: "allowed" }));
   });
 });

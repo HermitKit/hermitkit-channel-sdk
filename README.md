@@ -21,7 +21,7 @@ SDK 不负责启动 Agent、扫描宿主会话、运行 Agent 工具或定时读
 ## 能力
 
 - 使用 HermitKit 小程序扫描终端二维码登录，也支持拆分为“获取二维码 + 等待登录”的 Web UI 流程。
-- 长轮询接收文本和媒体消息，自动保存游标和 `context_token`。
+- 长轮询接收文本和媒体消息，仅保存同步游标，`context_token` 只随当前消息传递。
 - 发送文本、图片、视频、文件和输入状态。
 - 发送 `thinking`、`result`、工具调用和压缩事件等流式节点。
 - 支持多账号凭据、设备 ID、游标和上下文的本地持久化。
@@ -61,6 +61,7 @@ if (!client.configured) {
 await client.start({
   onMessage: async (message) => {
     await client.sendText(message.from, `收到：${message.text ?? "[媒体消息]"}`, {
+      groupId: message.groupId,
       contextToken: message.contextToken,
       sessionId: message.sessionId,
     });
@@ -106,7 +107,6 @@ const client = createHermitKitClient(options);
 | `accountId` | `string` | 第一个已登录账号或 `default` | 指定要使用的本地账号。原始 iLink ID 会被转成安全的文件名。 |
 | `userId` | `string` | 扫码账户保存的 `userId` | 绑定用户的 ilink user_id，用于查询用户心跳及主动解绑。插件有自己的绑定记录时推荐显式提供；仅传 bot token、且无扫码缓存时必须提供。 |
 | `stateDir` | `string` | `$HERMITKIT_STATE_DIR` 或 `~/.hermitkit` | SDK 状态根目录。该配置在进程内全局生效，同一进程的客户端应共用一个值。 |
-| `allowFrom` | `string[]` | 允许所有人 | 入站发送者 ID 白名单。未设置或空数组表示不限制。 |
 | `downloadInboundMedia` | `boolean` | `true` | 是否在回调前下载并解密入站媒体。 |
 | `saveMedia` | `SaveMediaFn` | SDK 本地存储 | 自定义媒体落盘函数，适合对接宿主框架的文件系统。 |
 | `filterMarkdown` | `boolean` | `true` | 发文本前是否过滤小程序消息组件不兼容的 Markdown。 |
@@ -220,7 +220,8 @@ await client.start({
 | `media` | `InboundMedia[]` | 成功下载并保存的附件，按协议顺序排列。 |
 | `mediaPath` | `string?` | 第一个媒体文件路径的便捷字段。 |
 | `mediaType` | `string?` | 第一个媒体的 MIME 类型。 |
-| `contextToken` | `string?` | 本轮上下文 Token，回复时建议原样传回。 |
+| `contextToken` | `string?` | 本次消息的上下文 Token，回复时原样传回。 |
+| `groupId` | `string?` | 入站 `group_id`，群消息回复时原样传回。 |
 | `typingTicket` | `string?` | 发送输入状态所需的 Ticket。 |
 | `raw` | `HermitKitMessage` | 未简化的原始协议消息。 |
 | `ts` | `number?` | 消息创建时间，单位毫秒。 |
@@ -230,10 +231,10 @@ await client.start({
 ## 发送文本和媒体
 
 ```ts
-await client.sendText(to, "hello", { contextToken });
-await client.sendImage(to, "/tmp/photo.png", { text: "图片说明", contextToken });
-await client.sendVideo(to, "/tmp/demo.mp4", { contextToken });
-await client.sendFile(to, "/tmp/report.pdf", { contextToken });
+await client.sendText(to, "hello", { groupId, contextToken });
+await client.sendImage(to, "/tmp/photo.png", { text: "图片说明", groupId, contextToken });
+await client.sendVideo(to, "/tmp/demo.mp4", { groupId, contextToken });
+await client.sendFile(to, "/tmp/report.pdf", { groupId, contextToken });
 
 await client.sendTyping(to, "typing", typingTicket);
 await client.sendTyping(to, "cancel", typingTicket);
@@ -245,13 +246,16 @@ await client.sendTyping(to, "cancel", typingTicket);
 
 | 参数 | 类型 | 作用 |
 | --- | --- | --- |
-| `contextToken` | `string` | 指定要回复的上下文。SDK 会缓存最新入站 Token，但并发处理多个回合时应显式传入。 |
+| `contextToken` | `string` | 仅使用调用者显式提供的当前消息 Token。 |
+| `groupId` | `string` | 群消息回复写入 `msg.group_id`。私聊省略。 |
 | `sessionId` | `string` | 指定 iLink 会话，实际发送到协议字段 `msg.session_id`；通常直接使用入站消息的 `message.sessionId`。 |
 | `rootId` | `bigint \| string` | 将消息挂到指定的流或消息根节点。普通适配层通常不需手动设置。 |
 | `clientId` | `string` | 由调用方指定幂等的客户端消息 ID。 |
 | `pieceRootId` | `bigint` | 媒体/流式 piece 的根 ID，供底层适配场景使用。 |
 
-SDK 会自动缓存每个发送者最新的 `context_token`。还可以用 `client.setContextToken(to, token)` 和 `client.getContextToken(to)` 手动管理。
+SDK 接收网关投递的普通消息和控制命令，取消 `allowFrom` 过滤。请在网关控制允许访问 bot 和会话的发送人。绑定用户仍用于心跳和解绑。
+
+回复时从同一条入站消息传入 `groupId` 和 `contextToken`。SDK 不缓存、不落盘、不恢复 `context_token`，未提供时省略该字段。已移除 token 缓存读写接口，旧版缓存文件不会被读取。控制回包由 SDK 自动透传这两个字段。
 
 ## 多会话
 
@@ -277,7 +281,7 @@ const client = createHermitKitClient({
 插件在整轮 Agent 处理及全部回复发送完成后调用 `client.completeTurn(to, { sessionId })`，SDK 立即在后台调用 `WeClawSessionComplete`，服务端判断用户在线状态。通知设置保存在服务端，插件无需接收设置命令或保存票据。流式、普通文本、媒体和文字兜底共用这个入口；`stream.end()` 本身不报告整轮完成。已有插件升级 SDK 后也需要增加这次调用。
 
 ```ts
-await client.sendText(to, answer, { sessionId, contextToken });
+await client.sendText(to, answer, { sessionId, groupId, contextToken });
 client.completeTurn(to, { sessionId });
 ```
 
@@ -444,7 +448,7 @@ const sessionId = await client.enableSessionId(localSessionId);
 await client.disableSessionId(localSessionId);
 const enabledSessionId = client.getSessionId(localSessionId);
 
-await client.sendText(to, text, { sessionId: enabledSessionId, contextToken });
+await client.sendText(to, text, { sessionId: enabledSessionId, groupId, contextToken });
 ```
 
 绑定会按账号持久化。`disableSessionId()` 不会删除已有协议会话；重新启用时会复用原 `sessionId`。入站消息会同时提供 `sessionId` 和 `localSessionId`；未知或已禁用的显式协议会话不会进入 `onMessage`。未携带 `session_id` 的旧消息仍按旧版默认行为传递。
@@ -457,6 +461,7 @@ await client.sendText(to, text, { sessionId: enabledSessionId, contextToken });
 
 ```ts
 const stream = await client.createStream(to, {
+  groupId,
   contextToken,
   sessionId,
   buffered: true,
@@ -508,6 +513,7 @@ SDK 会自动计算增量，线上实际发送 `a`、`b`、`c`。建议快照单
 
 ```ts
 const stream = await client.createStream(to, {
+  groupId,
   contextToken,
   sessionId,
   buffered: true,
@@ -557,7 +563,6 @@ try {
 - 账号索引和每账号 Bot Token。
 - 每账号稳定的 16 字节设备 ID。
 - `get_updates_buf` 长轮询游标。
-- 发送者对应的最新 `context_token`。
 - 默认保存的入站媒体。
 
 日志默认写入 `~/.hermitkit/logs/hermitkit-channel-sdk-YYYY-MM-DD.log`。日志记录请求大小、状态、耗时等诊断信息。POSIX 日志文件以 `0600` 权限写入。
@@ -577,7 +582,7 @@ SDK 只读写上述当前状态布局，不会自动读取或迁移其他插件�
 - `client.start()` 是幂等的；已在运行时再次调用会直接返回。
 - 服务端 uint64 消息 ID 使用 JavaScript `bigint` 表示，不要转成会丢失精度的 `number`。
 - 收到 `-14` 会话过期错误后，SDK 会暂停对该账号的请求一小时。
-- 并发处理多个回合时，不要仅依赖“最新缓存”的 `context_token`；应将入站消息自带的 Token 与该 Agent Turn 绑定。
+- 并发时仅使用当前回合入站消息的 `groupId` 和 `contextToken`。
 - 运行中的流必须调用 `end()` 或 `abort()`。建议使用 `try/catch` 确保异常时也能关闭。
 
 ## 底层 API

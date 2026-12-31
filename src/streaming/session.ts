@@ -24,6 +24,7 @@ type OpenTextNode = {
 export type HermitKitStreamSessionOptions = HermitKitApiOptions & {
   accountId: string;
   contextToken?: string;
+  groupId?: string;
   /** Optional iLink session identifier carried by all stream messages. */
   sessionId?: string;
   /** Delay before removing stream attachment context. Defaults to 30 seconds. */
@@ -75,10 +76,13 @@ export class HermitKitStreamSession {
   private endTask?: Promise<void>;
   private endSignalTask?: Promise<void>;
 
+  private readonly opts: HermitKitStreamSessionOptions;
+
   constructor(
-    private readonly opts: HermitKitStreamSessionOptions,
+    opts: HermitKitStreamSessionOptions,
     private readonly to: string,
   ) {
+    this.opts = { ...opts };
     this.manualPersist = opts.persist === "manual";
   }
 
@@ -124,6 +128,7 @@ export class HermitKitStreamSession {
           token: this.opts.token,
           timeoutMs: this.opts.timeoutMs,
           contextToken: this.opts.contextToken,
+          groupId: this.opts.groupId,
         },
       });
 
@@ -147,6 +152,7 @@ export class HermitKitStreamSession {
               token: this.opts.token,
               timeoutMs: this.opts.timeoutMs,
               contextToken: this.opts.contextToken,
+              groupId: this.opts.groupId,
             },
             clientId,
             messageId,
@@ -164,6 +170,7 @@ export class HermitKitStreamSession {
         rootId: this.rootMessageId,
         pipeline,
         sessionId: this.opts.sessionId,
+        groupId: this.opts.groupId,
       });
     } catch (err) {
       if (!sender.isEnded) {
@@ -281,6 +288,7 @@ export class HermitKitStreamSession {
         token: this.opts.token,
         timeoutMs: this.opts.timeoutMs,
         contextToken: this.opts.contextToken,
+        groupId: this.opts.groupId,
       },
       clientId,
       messageId,
@@ -573,7 +581,7 @@ export class HermitKitStreamSession {
     if (this.opts.buffered) {
       // Fallback sendText/sendMedia must not attach to a cancelled or failed
       // pipeline. Successful end() keeps its usual late-attachment grace period.
-      clearActiveStreamContext(this.opts.accountId, this.to, this.rootMessageId, this.opts.sessionId);
+      clearActiveStreamContext(this.opts.accountId, this.to, this.rootMessageId, this.opts.sessionId, this.opts.groupId);
     }
   }
 
@@ -585,6 +593,7 @@ export class HermitKitStreamSession {
         token: this.opts.token,
         timeoutMs: this.opts.timeoutMs,
         contextToken: this.opts.contextToken,
+        groupId: this.opts.groupId,
       },
       clientId,
       messageId,
@@ -665,6 +674,7 @@ export class HermitKitStreamSession {
         token: this.opts.token,
         timeoutMs: this.opts.timeoutMs,
         contextToken: this.opts.contextToken,
+        groupId: this.opts.groupId,
       },
       rootId: this.rootMessageId,
       sessionId: this.opts.sessionId,
@@ -676,7 +686,7 @@ export class HermitKitStreamSession {
     this.streamCtxClearScheduled = true;
     const delay = Math.max(0, this.opts.contextClearDelayMs ?? 30_000);
     const timer = setTimeout(() => {
-      clearActiveStreamContext(this.opts.accountId, this.to, this.rootMessageId, this.opts.sessionId);
+      clearActiveStreamContext(this.opts.accountId, this.to, this.rootMessageId, this.opts.sessionId, this.opts.groupId);
     }, delay);
     timer.unref?.();
   }
@@ -684,6 +694,8 @@ export class HermitKitStreamSession {
   private notifyClosed(): void {
     if (this.closedNotified) return;
     this.closedNotified = true;
+    // A late attachment can reuse the stream root, never its reply token.
+    delete this.opts.contextToken;
     this.opts.onClosed?.(this);
   }
 }

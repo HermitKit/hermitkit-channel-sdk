@@ -75,7 +75,6 @@ describe("HermitKitClient", () => {
       token: "token-1",
       accountId: "bot-1",
       stateDir,
-      allowFrom: ["allowed-user"],
     });
 
     await client.start();
@@ -83,7 +82,7 @@ describe("HermitKitClient", () => {
     expect(client.running).toBe(true);
     expect(mocks.notifyStart).toHaveBeenCalledOnce();
     expect(mocks.monitor).toHaveBeenCalledWith(
-      expect.objectContaining({ accountId: "bot-1", allowFrom: ["allowed-user"] }),
+      expect.objectContaining({ accountId: "bot-1" }),
     );
 
     await client.stop();
@@ -468,7 +467,7 @@ describe("HermitKitClient", () => {
         {
           from_user_id: "user-1",
           session_id: CONTROL_SESSION_ID,
-          context_token: "ctx-control",
+          context_token: "ctx-control", group_id: "group-control",
           item_list: [{ type: 1, text_item: { text: JSON.stringify({ action: "list_session" }) } }],
         },
         {
@@ -491,7 +490,7 @@ describe("HermitKitClient", () => {
       expect.objectContaining({
         to: "user-1",
         sessionId: CONTROL_SESSION_ID,
-        opts: expect.objectContaining({ contextToken: "ctx-control" }),
+        opts: expect.objectContaining({ contextToken: "ctx-control", groupId: "group-control" }),
       }),
     );
     const response = JSON.parse(mocks.sendMessage.mock.calls[0][0].text);
@@ -532,6 +531,31 @@ describe("HermitKitClient", () => {
     } finally { await client.stop(); }
   });
 
+  it("never restores, persists or reuses a reply token across messages or clients", async () => {
+    const options = { token: "fixture", accountId: "bot-context", stateDir };
+    const dir = path.join(stateDir, "hermitkit", "accounts");
+    fs.mkdirSync(dir, { recursive: true });
+    const legacy = path.join(dir, "bot-context.context-tokens.json");
+    const old = JSON.stringify({ sender: "stale" });
+    fs.writeFileSync(legacy, old);
+    const client = createHermitKitClient(options);
+    await client.sendText("sender", "before");
+    mocks.monitor.mockImplementationOnce(async (opts: any) => {
+      await opts.onMessage({ from_user_id: "sender", group_id: "g1", context_token: "current" }, {});
+      await opts.onMessage({ from_user_id: "sender", group_id: "g2" }, {});
+    });
+    await client.start({ onMessage: async ({ from, groupId, contextToken }) => {
+      await client.sendText(from, "reply", { groupId, contextToken });
+    } });
+    await client.waitUntilStopped();
+    await client.stop();
+    await createHermitKitClient(options).sendText("sender", "after");
+    expect(mocks.sendMessage.mock.calls.map(([{ opts }]) => [opts.groupId, opts.contextToken])).toEqual([
+      [undefined, undefined], ["g1", "current"], ["g2", undefined], [undefined, undefined],
+    ]);
+    expect(fs.readFileSync(legacy, "utf8")).toBe(old);
+  });
+
   it("routes an inbound protocol session to its local session", async () => {
     const client = createHermitKitClient({
       token: "token-1",
@@ -546,7 +570,7 @@ describe("HermitKitClient", () => {
         {
           from_user_id: "user-1",
           session_id: sessionId,
-          context_token: "ctx-1",
+          context_token: "ctx-1", group_id: "group-1",
           item_list: [{ type: 1, text_item: { text: "hello" } }],
         },
         {
@@ -567,6 +591,7 @@ describe("HermitKitClient", () => {
         from: "user-1",
         sessionId,
         localSessionId: "local-1",
+        groupId: "group-1", contextToken: "ctx-1",
         text: "hello",
       }),
     );

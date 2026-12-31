@@ -183,12 +183,14 @@ export interface SessionControlMessage {
   readonly from: string;
   readonly text: string;
   readonly contextToken?: string;
+  readonly groupId?: string;
 }
 
 export interface SessionControlResponseMessage {
   readonly to: string;
   readonly text: string;
   readonly contextToken?: string;
+  readonly groupId?: string;
 }
 
 type SendResponse = (params: SessionControlResponseMessage) => Promise<void>;
@@ -857,6 +859,7 @@ export class SessionControlHandler {
       to: message.from,
       text: JSON.stringify(response),
       contextToken: message.contextToken,
+      groupId: message.groupId,
     });
   }
 }

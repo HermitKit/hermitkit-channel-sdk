@@ -215,7 +215,7 @@ export type HermitKitQrWaitResult = {
   botToken?: string;
   accountId?: string;
   baseUrl?: string;
-  /** The user ID returned by the mini-program login; add to allowFrom. */
+  /** The user ID returned by the mini-program login for heartbeat and logout. */
   userId?: string;
   message: string;
 };

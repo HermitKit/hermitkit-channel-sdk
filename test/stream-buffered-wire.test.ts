@@ -62,7 +62,7 @@ it("delivers buffered text over real HTTP/WS with batched, contiguous pieces and
   try {
     const client = createHermitKitClient({ accountId, token: "local-test-token", baseUrl, stateDir });
     const stream = await client.createStream("local-user", {
-      buffered: true, sessionId: "local-session", contextToken: "local-context", contextClearDelayMs: 1000,
+      buffered: true, sessionId: "local-session", groupId: "group-a", contextToken: "local-context", contextClearDelayMs: 1000,
     });
     let text = "";
     for (let i = 0; i < 60; i++) {
@@ -72,7 +72,7 @@ it("delivers buffered text over real HTTP/WS with batched, contiguous pieces and
     text += "tail";
     await stream.sendResult(text);
     const attached = await client.sendText("local-user", "attached message", {
-      sessionId: "local-session", contextToken: "local-context",
+      sessionId: "local-session", groupId: "group-a", contextToken: "local-context",
     });
     await stream.end();
 
@@ -102,9 +102,20 @@ it("delivers buffered text over real HTTP/WS with batched, contiguous pieces and
     // A late HTTP message can still attach to the root during the configured
     // context grace period, without reopening the ended WebSocket stream.
     const batchCount = batches.length;
-    await client.sendText("local-user", "late message", { sessionId: "local-session", contextToken: "local-context" });
+    await client.sendText("local-user", "late message", { sessionId: "local-session", groupId: "group-a", contextToken: "local-context" });
     expect(batches).toHaveLength(batchCount);
     expect(messages.filter(message => message.msg?.item_list?.some(item => item.type === 1))).toHaveLength(3);
+    for (const { msg } of messages) {
+      expect(msg).toMatchObject({ group_id: "group-a", context_token: "local-context" });
+    }
+    await client.sendText("local-user", "other group", { sessionId: "local-session", groupId: "group-b" });
+    expect(messages.at(-1)?.msg?.group_id).toBe("group-b");
+    expect(messages.at(-1)?.msg).not.toHaveProperty("root_id");
+    expect(messages.at(-1)?.msg).not.toHaveProperty("context_token");
+    await client.sendText("local-user", "direct", { sessionId: "local-session" });
+    for (const name of ["group_id", "context_token", "root_id"]) {
+      expect(messages.at(-1)?.msg).not.toHaveProperty(name);
+    }
   } finally {
     closeStreamConnections({ baseUrl, accountId });
     for (const socket of websocket.clients) socket.terminate();
