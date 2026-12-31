@@ -2,7 +2,7 @@ import path from "node:path";
 import type { HermitKitApiOptions } from "../api/api.js";
 import { logger } from "../util/logger.js";
 import { getMimeFromFilename } from "../media/mime.js";
-import { sendFileMessageHermitKit, sendImageMessageHermitKit, sendVideoMessageHermitKit } from "./send.js";
+import { type MessageSendOptions, sendFileMessageHermitKit, sendImageMessageHermitKit, sendVideoMessageHermitKit } from "./send.js";
 import { uploadFileAttachmentToHermitKit, uploadFileToHermitKit, uploadVideoToHermitKit } from "../cdn/upload.js";
 import type { StreamPipeline } from "../streaming/stream-pipeline.js";
 
@@ -22,7 +22,7 @@ export async function sendHermitKitMediaFile(params: {
   filePath: string;
   to: string;
   text: string;
-  opts: HermitKitApiOptions & { contextToken?: string };
+  opts: MessageSendOptions;
   cdnBaseUrl: string;
   rootId?: bigint | string;
   /** Optional iLink session identifier carried by the outbound message. */

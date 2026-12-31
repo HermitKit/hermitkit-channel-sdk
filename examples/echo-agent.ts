@@ -29,10 +29,12 @@ await client.start({
     const now = new Date();
     console.log(now.toLocaleString());
     await client.sendText(message.from, "got it", {
+      groupId: message.groupId,
       contextToken: message.contextToken,
       sessionId: message.sessionId,
     });
     const stream = await client.createStream(message.from, {
+      groupId: message.groupId,
       contextToken: message.contextToken,
       sessionId: message.sessionId,
       buffered: true,

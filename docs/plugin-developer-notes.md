@@ -148,7 +148,7 @@ for (const batch of splitHistoryBatches(messages)) {
 
 ## 6. 实时回复与宿主集成
 
-每个回合保留最初的 `accountId`、绑定 scope、`from`、协议 `sessionId` 和 `contextToken`，回复时使用该回合的路由，不依赖进程里“最后一个收到消息的人”。同一会话排队、不同会话并发时尤为重要。
+每个回合保留最初的 `accountId`、绑定 scope、`from`、协议 `sessionId`、`groupId` 和 `contextToken`，回复时使用该回合的路由，不依赖进程里“最后一个收到消息的人”。同一会话排队、不同会话并发时尤为重要。
 
 使用宿主正式的会话、入站、权限和事件接口，确认所支持版本的能力；不要假定其他 Agent 的工具或事件格式与 DSH 相同。需要注入的服务应在宿主生命周期中取出，不要脱离注入上下文保存后再动态访问。
 

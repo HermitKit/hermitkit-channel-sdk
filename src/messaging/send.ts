@@ -7,6 +7,11 @@ import { MessageItemType, MessageState, MessageType } from "../api/types.js";
 import type { UploadedFileInfo } from "../cdn/upload.js";
 import type { StreamPipeline } from "../streaming/stream-pipeline.js";
 
+export type MessageSendOptions = HermitKitApiOptions & {
+  contextToken?: string;
+  groupId?: string;
+};
+
 export { StreamingMarkdownFilter } from "./markdown-filter.js";
 
 function generateClientId(): string {
@@ -32,7 +37,7 @@ function generateClientId(): string {
 export async function sendMessageHermitKit(params: {
   to: string;
   text?: string;
-  opts: HermitKitApiOptions & { contextToken?: string };
+  opts: MessageSendOptions;
   clientId?: string;
   /**
    * Server-assigned uint64 message_id obtained from genmessageidwithcliid.
@@ -100,7 +105,8 @@ export async function sendMessageHermitKit(params: {
       message_type: MessageType.BOT,
       message_state: MessageState.FINISH,
       item_list: item ? [item] : undefined,
-      context_token: opts.contextToken ?? undefined,
+      context_token: opts.contextToken,
+      group_id: opts.groupId,
       root_id: rootId,
       parent_id: parentId,
       session_id: sessionId,
@@ -138,7 +144,7 @@ export async function sendMessageHermitKit(params: {
 export async function sendStreamSignalHermitKit(params: {
   to: string;
   streamItem: StreamItem;
-  opts: HermitKitApiOptions & { contextToken?: string };
+  opts: MessageSendOptions;
   /** Optional explicit client_id; defaults to a fresh generated id. */
   clientId?: string;
   /** Server-assigned uint64 message_id; pass for START, omit for END (auto-generated). */
@@ -185,7 +191,7 @@ async function sendMediaItems(params: {
   mediaItem: MessageItem;
   /** Plaintext file size in bytes; used for the media piece's unified `size` field. */
   mediaSize: number;
-  opts: HermitKitApiOptions & { contextToken?: string };
+  opts: MessageSendOptions;
   label: string;
   rootId?: bigint | string;
   /** Optional iLink session identifier carried as `msg.session_id`. */
@@ -259,7 +265,8 @@ async function sendMediaItems(params: {
         message_type: MessageType.BOT,
         message_state: MessageState.FINISH,
         item_list: [item],
-        context_token: opts.contextToken ?? undefined,
+        context_token: opts.contextToken,
+        group_id: opts.groupId,
         root_id: rootId,
         session_id: sessionId,
       },
@@ -296,7 +303,7 @@ export async function sendImageMessageHermitKit(params: {
   to: string;
   text: string;
   uploaded: UploadedFileInfo;
-  opts: HermitKitApiOptions & { contextToken?: string };
+  opts: MessageSendOptions;
   rootId?: bigint | string;
   sessionId?: string;
   pipeline?: StreamPipeline;
@@ -337,7 +344,7 @@ export async function sendVideoMessageHermitKit(params: {
   to: string;
   text: string;
   uploaded: UploadedFileInfo;
-  opts: HermitKitApiOptions & { contextToken?: string };
+  opts: MessageSendOptions;
   rootId?: bigint | string;
   sessionId?: string;
   pipeline?: StreamPipeline;
@@ -376,7 +383,7 @@ export async function sendFileMessageHermitKit(params: {
   text: string;
   fileName: string;
   uploaded: UploadedFileInfo;
-  opts: HermitKitApiOptions & { contextToken?: string };
+  opts: MessageSendOptions;
   rootId?: bigint | string;
   sessionId?: string;
   pipeline?: StreamPipeline;

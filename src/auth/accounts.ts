@@ -119,9 +119,9 @@ export function unregisterHermitKitAccountId(accountId: string): void {
 /**
  * Remove stale accounts that share the same userId as the newly-bound account.
  * Called after a successful QR login to ensure only the latest account remains
- * for a given linked mini-program user, preventing ambiguous contextToken matches.
+ * for a given linked mini-program user.
  *
- * @param onClearContextTokens callback to clear context tokens for the removed account
+ * @param onClearContextTokens legacy cleanup hook for pre-upgrade accounts
  */
 export function clearStaleAccountsForUserId(
   currentAccountId: string,
@@ -220,8 +220,8 @@ export function saveHermitKitAccount(
  * Remove all files associated with an account:
  *   - accounts/{accountId}.json                  (credentials)
  *   - accounts/{accountId}.sync.json             (getUpdates sync buf)
- *   - accounts/{accountId}.context-tokens.json   (context tokens on disk)
- *   - allowFrom/{accountId}.json                 (authorized users, if any)
+ *   - accounts/{accountId}.context-tokens.json   (legacy context tokens)
+ *   - allowFrom/{accountId}.json                 (legacy sender list)
  */
 export function clearHermitKitAccount(accountId: string): void {
   const dir = resolveAccountsDir();

@@ -2,7 +2,7 @@
  * Per-turn active stream context registry.
  *
  * When a stream session starts, it registers the turn's rootId and pipeline
- * here (keyed by accountId + recipient + sessionId) so that facade sendText / sendMedia
+ * here (keyed by accountId + recipient + sessionId + groupId) so that facade sendText / sendMedia
  * calls can:
  *   - stamp outbound messages with the same rootId (threading them under the
  *     stream root), and
@@ -21,6 +21,7 @@ export interface ActiveStreamContext {
   pipeline: StreamPipeline;
   /** Session whose stream this context belongs to; empty/undefined is legacy default. */
   sessionId?: string;
+  groupId?: string;
 }
 
 /**
@@ -34,20 +35,21 @@ if (!(REGISTRY_KEY in globalThis)) {
 }
 const activeContexts = (globalThis as Record<symbol, unknown>)[REGISTRY_KEY] as Map<string, ActiveStreamContext>;
 
-function key(accountId: string, to: string, sessionId?: string): string {
-  return `${accountId}:${to}:${sessionId ?? ""}`;
+function key(accountId: string, to: string, sessionId?: string, groupId?: string): string {
+  return JSON.stringify([accountId, to, sessionId ?? "", groupId]);
 }
 
 export function setActiveStreamContext(accountId: string, to: string, ctx: ActiveStreamContext): void {
-  activeContexts.set(key(accountId, to, ctx.sessionId), ctx);
+  activeContexts.set(key(accountId, to, ctx.sessionId, ctx.groupId), ctx);
 }
 
 export function getActiveStreamContext(
   accountId: string,
   to: string,
   sessionId?: string,
+  groupId?: string,
 ): ActiveStreamContext | undefined {
-  return activeContexts.get(key(accountId, to, sessionId));
+  return activeContexts.get(key(accountId, to, sessionId, groupId));
 }
 
 /**
@@ -63,8 +65,9 @@ export function clearActiveStreamContext(
   to: string,
   expectedRootId?: bigint,
   sessionId?: string,
+  groupId?: string,
 ): void {
-  const k = key(accountId, to, sessionId);
+  const k = key(accountId, to, sessionId, groupId);
   const ctx = activeContexts.get(k);
   if (!ctx) return;
   if (expectedRootId !== undefined && ctx.rootId !== expectedRootId) {
@@ -81,6 +84,6 @@ export function clearActiveStreamContext(
 // Legacy shims kept for call-sites that only need rootId (sendMedia path).
 // ---------------------------------------------------------------------------
 
-export function getActiveStreamRoot(accountId: string, to: string, sessionId?: string): bigint | undefined {
-  return activeContexts.get(key(accountId, to, sessionId))?.rootId;
+export function getActiveStreamRoot(accountId: string, to: string, sessionId?: string, groupId?: string): bigint | undefined {
+  return activeContexts.get(key(accountId, to, sessionId, groupId))?.rootId;
 }

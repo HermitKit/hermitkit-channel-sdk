@@ -25,8 +25,6 @@ export type MonitorHermitKitOpts = {
   cdnBaseUrl: string;
   token?: string;
   accountId: string;
-  /** When non-empty, only messages whose from_user_id is in this list are processed. */
-  allowFrom?: string[];
   /** Inbound message handler — called for every message pulled by the long-poll loop. */
   onMessage: (msg: HermitKitMessage, deps: { baseUrl: string; cdnBaseUrl: string; token?: string; accountId: string; typingTicket?: string }) => Promise<void> | void;
   /** Status callback — called on each successful poll and inbound message. */
@@ -169,10 +167,6 @@ export async function monitorHermitKitProvider(opts: MonitorHermitKitOpts): Prom
         onStatus?.({ accountId, lastEventAt: now, lastInboundAt: now });
 
         const fromUserId = full.from_user_id ?? "";
-        if (opts.allowFrom?.length && !opts.allowFrom.includes(fromUserId)) {
-          aLog.warn(`inbound message ignored by allowFrom: from=${fromUserId}`);
-          continue;
-        }
         const cachedConfig = await configManager.getForUser(fromUserId, full.context_token);
 
         await onMessage(full, {

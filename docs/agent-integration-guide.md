@@ -93,7 +93,7 @@ for (const localId of initiallySelectedLocalIds) {
 
 ## 5. 入站路由和长任务队列
 
-每个回合捕获绑定 scope、`message.from`、`message.localSessionId`、`message.sessionId`、`message.contextToken`。前两个会话 ID 分别属于宿主和频道协议，不能混用；回复必须用该回合的路由，不使用全局“最后联系人”。
+每个回合捕获绑定 scope、`message.from`、`message.localSessionId`、`message.sessionId`、`message.groupId`、`message.contextToken`。前两个会话 ID 分别属于宿主和频道协议，不能混用；回复必须用该回合的路由，不使用全局“最后联系人”。
 
 **`onMessage` 只负责接收并入队，尽快返回。** SDK 会等待该回调；如果直接在里面等待完整 Agent 运行，后续 `list_session`、心跳和其他命令也会等待。推荐同一会话串行、不同会话可并发，所有后台 Promise 都有错误处理，并设置适合 Agent 的整体并发限制。
 
@@ -108,6 +108,7 @@ for (const localId of initiallySelectedLocalIds) {
 ```ts
 const stream = await client.createStream(message.from, {
   sessionId: message.sessionId,
+  groupId: message.groupId,
   contextToken: message.contextToken,
   buffered: true,
 });
@@ -191,7 +192,7 @@ SDK 将目录放在 `list_session_resp.model_info` 中并纳入摘要，没有�
 
 SDK 默认下载、解密并落盘，`message.media` 包含全部成功处理的附件；不要只读取第一个 `mediaPath`。桥接层需把路径、MIME 和文件名转换成宿主需要的附件输入，并确保文件在该回合消费结束前仍存在。
 
-出站使用 `sendImage`、`sendVideo`、`sendFile` / `sendMedia`，不要把本地文件路径作为一条普通文本交给小程序。需要跟随回复时显式传本轮 `sessionId` 和 `contextToken`。宿主不支持的输入类型应给用户明确结果；语音转码依赖可选的 `silk-wasm`，发布时需验证实际环境。
+出站使用 `sendImage`、`sendVideo`、`sendFile` / `sendMedia`，不要把本地文件路径作为一条普通文本交给小程序。需要跟随回复时显式传本轮 `sessionId`、`groupId` 和 `contextToken`。宿主不支持的输入类型应给用户明确结果；语音转码依赖可选的 `silk-wasm`，发布时需验证实际环境。
 
 ## 11. 消息输出完成提醒
 

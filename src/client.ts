@@ -40,13 +40,7 @@ import { downloadMediaFromItem } from "./media/media-download.js";
 import { saveMediaBuffer } from "./media/local-store.js";
 import type { SaveMediaFn } from "./media/local-store.js";
 import { getMimeFromFilename } from "./media/mime.js";
-import {
-  extractTextBody,
-  getContextToken,
-  isMediaItem,
-  restoreContextTokens,
-  setContextToken,
-} from "./messaging/inbound.js";
+import { extractTextBody, isMediaItem } from "./messaging/inbound.js";
 import { StreamingMarkdownFilter } from "./messaging/markdown-filter.js";
 import { sendHermitKitMediaFile } from "./messaging/send-media.js";
 import { sendMessageHermitKit, sendStreamSignalHermitKit } from "./messaging/send.js";
@@ -86,7 +80,10 @@ export interface InboundMessage {
   mediaPath?: string;
   /** Compatibility shortcut for the first media entry. */
   mediaType?: string;
+  /** Opaque reply token from this message only. */
   contextToken?: string;
+  /** Original msg.group_id. Omitted for direct messages. */
+  groupId?: string;
   typingTicket?: string;
   raw: HermitKitMessage;
   ts?: number;
@@ -97,6 +94,7 @@ export interface HermitKitControlOutboundMessage {
   readonly text: string;
   readonly sessionId: string;
   readonly contextToken?: string;
+  readonly groupId?: string;
 }
 
 export interface HermitKitControlDebugResult {
@@ -120,8 +118,6 @@ export interface HermitKitClientOptions {
   userId?: string;
   /** Process-wide SDK state directory. Defaults to HERMITKIT_STATE_DIR or ~/.hermitkit. */
   stateDir?: string;
-  /** Optional inbound sender allowlist. Empty/undefined accepts every sender. */
-  allowFrom?: string[];
   /** Download and decrypt inbound media before onMessage. Defaults to true. */
   downloadInboundMedia?: boolean;
   /** Framework-provided media persistence hook. Defaults to SDK local storage. */
@@ -140,6 +136,7 @@ export interface HermitKitClientListeners {
 
 export interface HermitKitSendOptions {
   contextToken?: string;
+  groupId?: string;
   /** Optional iLink session identifier sent as `msg.session_id`. */
   sessionId?: string;
   rootId?: bigint | string;
@@ -181,14 +178,12 @@ export class HermitKitClient {
   private abortController: AbortController | null = null;
   private monitorPromise: Promise<void> | null = null;
   private loginInProgress = false;
-  private readonly allowFrom?: string[];
   private readonly downloadInboundMedia: boolean;
   private readonly saveMedia: SaveMediaFn;
   private readonly filterMarkdown: boolean;
   private readonly sessionProvider?: SessionProvider;
   private sessionBindings: SessionBindingStore;
   private sessionControl: SessionControlHandler;
-  private readonly lastKnownContextTokens = new Map<string, string>();
   private readonly activeStreams = new Set<HermitKitStreamSession>();
   private readonly sessionCompletions: SessionCompletionNotifier;
   private readonly heartbeat = new HeartbeatMonitor();
@@ -207,7 +202,6 @@ export class HermitKitClient {
     this._cdnBaseUrl = options.cdnBaseUrl?.trim() || account.cdnBaseUrl || CDN_BASE_URL;
     this._token = options.token?.trim() || account.token;
     this._userId = options.userId?.trim() || undefined;
-    this.allowFrom = options.allowFrom?.map((value) => value.trim()).filter(Boolean);
     this.downloadInboundMedia = options.downloadInboundMedia !== false;
     this.saveMedia = options.saveMedia ?? saveMediaBuffer;
     this.filterMarkdown = options.filterMarkdown !== false;
@@ -229,7 +223,6 @@ export class HermitKitClient {
       ...(options.botAgent ? { botAgent: options.botAgent } : {}),
       ...(options.routeTag !== undefined ? { routeTag: options.routeTag } : {}),
     });
-    restoreContextTokens(this._accountId);
   }
 
   get accountId(): string {
@@ -375,7 +368,6 @@ export class HermitKitClient {
     if (wait.baseUrl?.trim()) this._baseUrl = wait.baseUrl.trim();
     this.sessionBindings = new SessionBindingStore(this._accountId);
     this.sessionControl = this.createSessionControlHandler();
-    restoreContextTokens(normalizedId);
     if (this._running && this.abortController && !this.abortController.signal.aborted) {
       this.startHeartbeat(this.abortController.signal);
     }
@@ -444,7 +436,7 @@ export class HermitKitClient {
     opts?: HermitKitSendOptions,
   ): Promise<{ messageId: string }> {
     this.assertReady();
-    const contextToken = this.resolveContextToken(to, opts?.contextToken);
+    const { contextToken, groupId } = opts ?? {};
     const filtered = this.filterMarkdown
       ? (() => {
           const filter = new StreamingMarkdownFilter();
@@ -476,7 +468,7 @@ export class HermitKitClient {
     return sendMessageHermitKit({
       to,
       text: filtered,
-      opts: { baseUrl: this._baseUrl, token: this._token, contextToken },
+      opts: { baseUrl: this._baseUrl, token: this._token, contextToken, groupId },
       clientId: attach.clientId,
       sessionId: attach.sessionId,
       rootId: attach.rootId,
@@ -492,6 +484,7 @@ export class HermitKitClient {
     from: string;
     text: string;
     contextToken?: string;
+    groupId?: string;
     /**
      * Also wait for background work this command started (sync_msgs uploads)
      * so their later responses, such as `finish`, are captured too.
@@ -510,14 +503,16 @@ export class HermitKitClient {
       {
         from,
         text,
-        ...(params.contextToken?.trim() ? { contextToken: params.contextToken.trim() } : {}),
+        ...(params.contextToken ? { contextToken: params.contextToken } : {}),
+        ...(params.groupId !== undefined ? { groupId: params.groupId } : {}),
       },
-      async ({ to, text: responseText, contextToken }) => {
+      async ({ to, text: responseText, contextToken, groupId }) => {
         outbound.push({
           to,
           text: responseText,
           sessionId: CONTROL_SESSION_ID,
           ...(contextToken ? { contextToken } : {}),
+          ...(groupId !== undefined ? { groupId } : {}),
         });
       },
     );
@@ -534,13 +529,13 @@ export class HermitKitClient {
     opts?: HermitKitSendOptions & { text?: string },
   ): Promise<{ messageId: string }> {
     this.assertReady();
-    const contextToken = this.resolveContextToken(to, opts?.contextToken);
+    const { contextToken, groupId } = opts ?? {};
     const attach = this.resolveStreamAttach(to, opts);
     return sendHermitKitMediaFile({
       filePath,
       to,
       text: opts?.text ?? "",
-      opts: { baseUrl: this._baseUrl, token: this._token, contextToken },
+      opts: { baseUrl: this._baseUrl, token: this._token, contextToken, groupId },
       cdnBaseUrl: this._cdnBaseUrl,
       sessionId: attach.sessionId,
       rootId: attach.rootId,
@@ -569,7 +564,6 @@ export class HermitKitClient {
         baseUrl: this._baseUrl,
         token: this._token,
         ilinkUserId: to,
-        contextToken: this.resolveContextToken(to),
       });
       effectiveTicket = config.typing_ticket;
     }
@@ -589,6 +583,7 @@ export class HermitKitClient {
     to: string;
     streamItem: import("./api/types.js").StreamItem;
     contextToken?: string;
+    groupId?: string;
     clientId?: string;
     messageId?: bigint;
     rootId?: bigint | string;
@@ -605,7 +600,8 @@ export class HermitKitClient {
       opts: {
         baseUrl: this._baseUrl,
         token: this._token,
-        contextToken: this.resolveContextToken(params.to, params.contextToken),
+        contextToken: params.contextToken,
+        groupId: params.groupId,
       },
     });
   }
@@ -635,6 +631,7 @@ export class HermitKitClient {
     to: string,
     opts?: {
       contextToken?: string;
+      groupId?: string;
       sessionId?: string;
       contextClearDelayMs?: number;
       /** See `HermitKitStreamSessionOptions.persist`. Defaults to `auto`. */
@@ -653,7 +650,8 @@ export class HermitKitClient {
       baseUrl: this._baseUrl,
       token: this._token,
       accountId: this._accountId,
-      contextToken: this.resolveContextToken(to, opts?.contextToken),
+      contextToken: opts?.contextToken,
+      groupId: opts?.groupId,
       sessionId,
       contextClearDelayMs: opts?.contextClearDelayMs,
       ...(opts?.persist ? { persist: opts.persist } : {}),
@@ -668,15 +666,6 @@ export class HermitKitClient {
       throw err;
     }
     return session;
-  }
-
-  setContextToken(to: string, token: string): void {
-    setContextToken(this._accountId, to, token);
-    this.lastKnownContextTokens.set(this.accountIdKey(to), token);
-  }
-
-  getContextToken(to: string): string | undefined {
-    return getContextToken(this._accountId, to);
   }
 
   /** Start long polling in the background. Resolves when polling has started. */
@@ -704,19 +693,18 @@ export class HermitKitClient {
       cdnBaseUrl: this._cdnBaseUrl,
       token: this._token,
       accountId: this._accountId,
-      allowFrom: this.allowFrom,
       abortSignal: signal,
       onStatus: listeners.onStatus,
       onMessage: async (msg, deps) => {
         if (signal.aborted) return;
         const from = msg.from_user_id ?? "";
-        if (msg.context_token) this.setContextToken(from, msg.context_token);
 
         if (msg.session_id === CONTROL_SESSION_ID) {
           await this.sessionControl.handle({
             from,
             text: extractTextBody(msg.item_list),
             contextToken: msg.context_token,
+            groupId: msg.group_id,
           });
           return;
         }
@@ -743,6 +731,7 @@ export class HermitKitClient {
           mediaPath: firstMedia?.path,
           mediaType: firstMedia?.mimeType,
           contextToken: msg.context_token,
+          groupId: msg.group_id,
           typingTicket: deps.typingTicket,
           raw: msg,
           ts: msg.create_time_ms,
@@ -842,14 +831,14 @@ export class HermitKitClient {
     return new SessionControlHandler(
       this.sessionBindings,
       this.sessionProvider,
-      async ({ to, text, contextToken }) => {
-        await this.sendControlResponse(to, text, contextToken);
+      async ({ to, text, contextToken, groupId }) => {
+        await this.sendControlResponse(to, text, contextToken, groupId);
       },
       async (sessionId, messages) => this.importHistoryMsgs(sessionId, messages),
     );
   }
 
-  private async sendControlResponse(to: string, text: string, contextToken?: string): Promise<void> {
+  private async sendControlResponse(to: string, text: string, contextToken?: string, groupId?: string): Promise<void> {
     this.assertReady();
     await sendMessageHermitKit({
       to,
@@ -857,21 +846,12 @@ export class HermitKitClient {
       opts: {
         baseUrl: this._baseUrl,
         token: this._token,
-        contextToken: contextToken ?? this.resolveContextToken(to),
+        contextToken,
+        groupId,
       },
       sessionId: CONTROL_SESSION_ID,
       caller: "hermitkit-client:session-control",
     });
-  }
-
-  private resolveContextToken(to: string, explicit?: string): string | undefined {
-    if (explicit) return explicit;
-    return getContextToken(this._accountId, to)
-      ?? this.lastKnownContextTokens.get(this.accountIdKey(to));
-  }
-
-  private accountIdKey(to: string): string {
-    return `${this._accountId}:${to}`;
   }
 
   private resolveStreamAttach(to: string, opts?: HermitKitSendOptions): StreamAttach {
@@ -883,7 +863,7 @@ export class HermitKitClient {
         pieceRootId: opts.pieceRootId,
       };
     }
-    const streamCtx = getActiveStreamContext(this._accountId, to, opts?.sessionId);
+    const streamCtx = getActiveStreamContext(this._accountId, to, opts?.sessionId, opts?.groupId);
     if (!streamCtx) {
       return {
         clientId: opts?.clientId,
